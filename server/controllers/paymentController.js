@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Stripe = require('stripe');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const { getCurrentPrice, getDiscountPercent } = require('../config/promotions');
 
 const stripe = () => {
   if (!process.env.STRIPE_SECRET_KEY) throw new Error('Stripe is not configured');
@@ -31,7 +32,8 @@ const createPaymentIntent = async (req, res) => {
       const product = await Product.findOne({ _id: productId, status: 'available', moderationStatus: 'approved' }).lean();
       if (!product) return res.status(409).json({ message: 'A cart item is no longer available. Refresh your cart.' });
       if (!Number.isFinite(product.price) || product.price <= 0) return res.status(409).json({ message: 'A cart item has an invalid price.' });
-      normalized.push({ product: product._id, name: product.name, brand: product.brand || '', size: product.size || '', price: product.price, quantity, image: product.image || product.imageUrl || '', group: product.group || '', type: product.type || product.style || '' });
+      const currentPrice = getCurrentPrice(product);
+      normalized.push({ product: product._id, name: product.name, brand: product.brand || '', size: product.size || '', price: currentPrice, originalPrice: product.price, discountPercent: getDiscountPercent(product), quantity, image: product.image || product.imageUrl || '', group: product.group || '', type: product.type || product.style || '' });
     }
 
     const subtotal = normalized.reduce((sum, item) => sum + item.price * item.quantity, 0);

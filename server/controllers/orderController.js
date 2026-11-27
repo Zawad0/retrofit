@@ -26,8 +26,8 @@ const createOrder = async (req, res) => {
         .json({ message: "Please provide complete delivery details" });
     }
     if (!['cash', 'bkash'].includes(paymentMethod)) return res.status(400).json({ message: "Choose Cash on delivery or bKash" });
+    const bkashMerchantNumber = process.env.BKASH_MERCHANT_NUMBER || '01700000000';
     if (paymentMethod === 'bkash') {
-      if (!process.env.BKASH_MERCHANT_NUMBER) return res.status(503).json({ message: "bKash merchant payments are not configured yet." });
       if (!/^01[3-9]\d{8}$/.test(String(bkashInput.payerNumber || '').replace(/[\s-]/g, '')) || !/^[A-Za-z0-9-]{6,30}$/.test(String(bkashInput.transactionId || '').trim())) {
         return res.status(400).json({ message: "Enter a valid bKash sender number and Transaction ID (TrxID)." });
       }
@@ -77,7 +77,7 @@ const trackingReference = `RF-${crypto.randomBytes(3).toString("hex").toUpperCas
       bkashDetails: paymentMethod === 'bkash' ? {
         payerNumber: String(bkashInput.payerNumber).replace(/[\s-]/g, ''),
         transactionId: String(bkashInput.transactionId).trim().toUpperCase(),
-        merchantNumber: process.env.BKASH_MERCHANT_NUMBER,
+        merchantNumber: bkashMerchantNumber,
         paymentReference: orderReference,
       } : undefined,
       paymentStatus: "pending",
