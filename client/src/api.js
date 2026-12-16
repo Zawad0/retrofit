@@ -94,3 +94,28 @@ export function getOrderByReference(reference) {
   return request(`/orders/${reference}`);
 }
 
+// Admin APIs. Authorization is enforced by the server for every endpoint.
+const adminRequest = (path, token, options = {}) => request(`/admin${path}`, {
+  ...options,
+  headers: { Authorization: `Bearer ${token}`, ...options.headers },
+});
+
+export const getAdminListings = (token, params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return adminRequest(`/listings${query ? `?${query}` : ''}`, token);
+};
+export const setAdminListingStatus = (id, status, token) => adminRequest(`/listings/${id}/status`, token, {
+  method: 'PATCH', body: JSON.stringify({ status }),
+});
+export const removeAdminListing = (id, token) => adminRequest(`/listings/${id}`, token, { method: 'DELETE' });
+export const getAdminUsers = (token, search = '') => {
+  const query = new URLSearchParams(search ? { search } : {}).toString();
+  return adminRequest(`/users${query ? `?${query}` : ''}`, token);
+};
+export const setAdminUserBlocked = (id, action, token) => adminRequest(`/users/${id}/${action}`, token, { method: 'PATCH' });
+export const getAdminOrders = (token) => adminRequest('/orders', token);
+export const getAdminOrder = (id, token) => adminRequest(`/orders/${id}`, token);
+export const setAdminOrderStatus = (id, status, token) => adminRequest(`/orders/${id}/status`, token, {
+  method: 'PATCH', body: JSON.stringify({ status }),
+});
+
