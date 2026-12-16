@@ -18,10 +18,28 @@ const getStats = async (_req, res) => {
   } catch (error) { res.status(500).json({ message: error.message }); }
 };
 
-const getUsers = async (_req, res) => {
-  try { res.json(await User.find().select('-password').sort({ createdAt: -1 })); }
-  catch (error) { res.status(500).json({ message: error.message }); }
+const getUsers = async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.search?.trim()) {
+      const escaped = req.query.search.trim().replace(/[.*+?^{}()|[\]\\]/g, '\\$&');
+      const search = new RegExp(escaped, 'i');
+      filter.$or = [{ name: search }, { email: search }];
+    }
+    const users = await User.find(filter).select('-password').sort({ createdAt: -1 });
+    res.json(users.map((user) => ({ ...user.toObject(), isSelf: user._id.equals(req.user._id) })));
+  } catch (error) { res.status(500).json({ message: error.message }); }
 };
+const setUserBlocked = async (req, res, isBlocked) => {
+  if (req.params.id === req.user._id.toString()) return res.status(400).json({ message: 'Cannot block your own admin account' });
+  try {
+    const user = await User.findByIdAndUpdate(req.params.id, { isBlocked }, { new: true }).select('-password');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json(user);
+  } catch (error) { res.status(400).json({ message: error.message }); }
+};
+const blockUser = (req, res) => setUserBlocked(req, res, true);
+const unblockUser = (req, res) => setUserBlocked(req, res, false);
 
 const updateUserRole = async (req, res) => {
   try {
@@ -48,10 +66,19 @@ const deleteUser = async (req, res) => {
   } catch (error) { res.status(400).json({ message: error.message }); }
 };
 
-const getModerationProducts = async (_req, res) => {
+const getModerationProducts = async (req, res) => {
   try {
-    res.json(await Product.find({ moderationStatus: { $in: ['pending', 'rejected'] } }).populate('seller', 'name email').sort({ createdAt: -1 }));
+    const status = req.query.status;
+    const filter = status === 'all' ? {} : ['pending', 'approved', 'rejected'].includes(status) ? { moderationStatus: status } : { moderationStatus: { $in: ['pending', 'rejected'] } };
+    res.json(await Product.find(filter).populate('seller', 'name email').sort({ createdAt: -1 }));
   } catch (error) { res.status(500).json({ message: error.message }); }
+};
+const removeModerationProduct = async (req, res) => {
+  try {
+    const product = await Product.findByIdAndDelete(req.params.id);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+    res.json({ message: 'Product removed' });
+  } catch (error) { res.status(400).json({ message: error.message }); }
 };
 
 const getModerationProduct = async (req, res) => {
@@ -104,4 +131,4 @@ const updateOrder = async (req, res) => {
   } catch (error) { res.status(400).json({ message: error.message }); }
 };
 
-module.exports = { getStats, getUsers, updateUserRole, deleteUser, getModerationProducts, getModerationProduct, moderateProduct, getOrders, getOrder, updateOrder };
+module.exports = { getStats, getUsers, blockUser, unblockUser, updateUserRole, deleteUser, getModerationProducts, getModerationProduct, moderateProduct, removeModerationProduct, getOrders, getOrder, updateOrder };

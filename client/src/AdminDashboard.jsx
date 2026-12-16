@@ -34,6 +34,7 @@ export default function AdminDashboard() {
   const [tab, setTab] = useState(tabs[0])
   const [stats, setStats] = useState({})
   const [users, setUsers] = useState([])
+  const [userSearch, setUserSearch] = useState('')
   const [products, setProducts] = useState([])
   const [orders, setOrders] = useState([])
   const [error, setError] = useState(null)
@@ -47,7 +48,7 @@ export default function AdminDashboard() {
       const [nextStats, nextUsers, nextProducts, nextOrders] = await Promise.all([
         adminRequest('/stats'),
         adminRequest('/users'),
-        adminRequest('/products'),
+        adminRequest('/products?status=all'),
         adminRequest('/orders'),
       ])
       setStats(nextStats)
@@ -88,6 +89,8 @@ export default function AdminDashboard() {
   const approveSeller = (id) => runAction(id, () => adminRequest(`/users/${id}/role`, {
     method: 'PUT', body: JSON.stringify({ role: 'seller' }),
   }))
+  const setUserBlocked = (id, blocked) => runAction(id, () => adminRequest('/users/' + id + '/' + (blocked ? 'block' : 'unblock'), { method: 'PATCH' }))
+  const removeProduct = (id) => { if (!window.confirm('Remove this listing permanently?')) return; return runAction(id, () => adminRequest('/products/' + id, { method: 'DELETE' })) }
   const removeUser = (id) => {
     if (!window.confirm('Remove this user? This cannot be undone.')) return
     return runAction(id, () => adminRequest(`/users/${id}`, { method: 'DELETE' }))
@@ -136,15 +139,15 @@ export default function AdminDashboard() {
       </nav>
 
       {loading ? <div className="admin-loading" role="status"><span className="admin-spinner" />Loading dashboard data…</div> : <>
-        {tab === 'Users' && <div className="admin-table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead><tbody>
-          {users.map((user) => <tr key={user._id}><td data-label="Name">{user.name}</td><td data-label="Email">{user.email}</td><td data-label="Role"><span className="admin-pill">{user.role}</span>{user.sellerRequested && <small className="seller-request-badge">seller requested</small>}</td><td data-label="Joined">{new Date(user.createdAt).toLocaleDateString()}</td><td data-label="Actions" className="admin-row-actions">{user.sellerRequested && <button disabled={busy === user._id} onClick={() => approveSeller(user._id)}>Approve seller</button>}{user.role !== 'admin' && <button className="admin-danger" disabled={busy === user._id} onClick={() => removeUser(user._id)}>Remove</button>}</td></tr>)}
+        {tab === 'Users' && <div className="admin-table-wrap"><input aria-label="Search users" placeholder="Search name or email" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} /><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead><tbody>
+          {users.filter((user) => (user.name + ' ' + user.email).toLowerCase().includes(userSearch.trim().toLowerCase())).map((user) => <tr key={user._id}><td data-label="Name">{user.name}</td><td data-label="Email">{user.email}</td><td data-label="Role"><span className="admin-pill">{user.role}</span>{user.sellerRequested && <small className="seller-request-badge">seller requested</small>}</td><td data-label="Joined">{new Date(user.createdAt).toLocaleDateString()}</td><td data-label="Actions" className="admin-row-actions">{user.sellerRequested && <button disabled={busy === user._id} onClick={() => approveSeller(user._id)}>Approve seller</button>}{user.role !== 'admin' && <><button disabled={busy === user._id || user.isSelf} onClick={() => setUserBlocked(user._id, !user.isBlocked)}>{user.isBlocked ? 'Unblock' : 'Block'}</button><button className="admin-danger" disabled={busy === user._id} onClick={() => removeUser(user._id)}>Remove</button></>}</td></tr>)}
         </tbody></table>{!users.length && <p className="admin-empty">No users found yet.</p>}</div>}
 
         {tab === 'Products Moderation' && <div className="admin-listings">
           {products.map((product) => <article className="admin-listing" key={product._id}>
             <img src={product.image || product.imageUrl} alt={product.name} loading="lazy" />
             <div className="admin-listing-info"><span className={`admin-pill status-${product.moderationStatus || 'approved'}`}>{product.moderationStatus || 'approved'}</span><h2>{product.name}</h2><p>{product.group} · {product.type || product.style} · ৳ {Number(product.price).toLocaleString()}</p><small>Seller: {product.seller?.name || '—'}{product.seller?.email ? ` · ${product.seller.email}` : ''}</small></div>
-            <div className="admin-actions"><button disabled={busy === product._id} onClick={() => moderate(product._id, 'approved')}>Approve</button><button className="admin-danger" disabled={busy === product._id} onClick={() => moderate(product._id, 'rejected')}>Reject</button></div>
+            <div className="admin-actions"><button disabled={busy === product._id} onClick={() => moderate(product._id, 'approved')}>Approve</button><button className="admin-danger" disabled={busy === product._id} onClick={() => moderate(product._id, 'rejected')}>Reject</button><button className="admin-danger" disabled={busy === product._id} onClick={() => removeProduct(product._id)}>Remove</button></div>
           </article>)}
           {!products.length && <p className="admin-empty">All caught up. No listings need review.</p>}
         </div>}

@@ -23,6 +23,7 @@ const login = async (req, res) => {
     if (!email || !password) return res.status(400).json({ message: 'Please provide email and password' });
     const user = await User.findOne({ email: String(email).trim().toLowerCase() });
     if (!user || !(await bcrypt.compare(password, user.password))) return res.status(401).json({ message: 'Invalid email or password' });
+    if (user.isBlocked) return res.status(403).json({ message: 'This account has been blocked' });
     res.json({ ...publicUser(user), token: generateToken(user._id) });
   } catch (error) { res.status(500).json({ message: error.message }); }
 };
