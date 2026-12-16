@@ -13,6 +13,11 @@ const normaliseSearchText = (value) =>
     .replace(/\s+/g, " ")
     .trim();
 
+// Treat filter values as literal text. Building a RegExp from raw query values
+// lets callers inject patterns (including expensive backtracking expressions).
+const exactTextRegex = (value) =>
+  new RegExp(`^${String(value).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+
 const getProducts = async (req, res) => {
   try {
     const {
@@ -37,23 +42,23 @@ const getProducts = async (req, res) => {
     const targetGroup = group || category;
     if (targetGroup) {
       filter.$or = [
-        { group: new RegExp(`^${targetGroup}$`, "i") },
-        { category: new RegExp(`^${targetGroup}$`, "i") },
+        { group: exactTextRegex(targetGroup) },
+        { category: exactTextRegex(targetGroup) },
       ];
     }
 
     // Style filter (e.g. 'Traditional', 'Western')
     if (style && style !== "All clothing") {
-      filter.style = new RegExp(`^${style}$`, "i");
+      filter.style = exactTextRegex(style);
     }
 
     // Subcategory / Type filter (e.g. 'Saree', 'Punjabi', 'Newborn')
     if (type) {
-      filter.type = new RegExp(`^${type}$`, "i");
+      filter.type = exactTextRegex(type);
     }
 
     if (size) filter.size = size;
-    if (brand) filter.brand = new RegExp(`^${brand}$`, "i");
+    if (brand) filter.brand = exactTextRegex(brand);
     if (condition) filter.condition = condition;
     if (status) filter.status = status;
 

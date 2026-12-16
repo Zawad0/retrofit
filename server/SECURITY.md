@@ -2,11 +2,15 @@
 
 ## MongoDB Atlas network access
 
-1. In Atlas, open **Security → Network Access → IP Access List**.
-2. Remove `0.0.0.0/0`. This permits connections from every IPv4 address.
-3. Add only the fixed public egress IP addresses used by the deployed API and the developer machines that need direct database access. If a hosting provider has rotating egress addresses, use its private networking option or a stable egress gateway.
-4. Keep the database user limited to the required database and read/write role. Rotate its password if it was ever committed or shared.
-5. Keep `MONGODB_URI`, JWT secrets, Stripe secret and webhook keys in the host's secret manager; never put them in `client/.env` or commit real values.
+1. Find the deployed API host's **outbound/egress IP** (the address Atlas sees for database connections). A frontend host's IP is not the value to allow. For local development, find each developer machine's current public egress IP.
+2. In Atlas, open **Security → Network Access → IP Access List** and inspect the existing entries. Record the current list before changing it so you can restore a working rule if needed.
+3. Add the exact fixed egress IP as a `/32` entry (or the smallest CIDR range the host requires). Add developer IPs only when direct local database access is needed. If the API host rotates egress addresses, configure a static egress gateway or Atlas private networking first.
+4. Wait for the new entry to become active, then verify the API can connect and perform a normal read/write health check. Verify an address outside the allowlist cannot connect, if you have a safe test host.
+5. Remove `0.0.0.0/0` and any stale or unnecessary entries only after the allowed API path is confirmed. This entry permits connections from every IPv4 address.
+6. Keep the database user limited to the required database and read/write role. Rotate its password if it was ever committed or shared.
+7. Keep `MONGODB_URI`, JWT secrets, Stripe secret and webhook keys in the host's secret manager; never put them in `client/.env` or commit real values.
+
+Atlas network access is configured in the Atlas console; this repository cannot prove or change the live project IP list. Recheck the Atlas list after deployment or any hosting/network change.
 
 ## Stripe local setup
 
