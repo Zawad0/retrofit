@@ -13,6 +13,11 @@ const normaliseSearchText = (value) =>
     .replace(/\s+/g, " ")
     .trim();
 
+// Treat filter values as literal text. Building a RegExp from raw query values
+// lets callers inject patterns (including expensive backtracking expressions).
+const exactTextRegex = (value) =>
+  new RegExp(`^${String(value).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+
 const getProducts = async (req, res) => {
   try {
     const {
@@ -37,23 +42,23 @@ const getProducts = async (req, res) => {
     const targetGroup = group || category;
     if (targetGroup) {
       filter.$or = [
-        { group: new RegExp(`^${targetGroup}$`, "i") },
-        { category: new RegExp(`^${targetGroup}$`, "i") },
+        { group: exactTextRegex(targetGroup) },
+        { category: exactTextRegex(targetGroup) },
       ];
     }
 
     // Style filter (e.g. 'Traditional', 'Western')
     if (style && style !== "All clothing") {
-      filter.style = new RegExp(`^${style}$`, "i");
+      filter.style = exactTextRegex(style);
     }
 
     // Subcategory / Type filter (e.g. 'Saree', 'Punjabi', 'Newborn')
     if (type) {
-      filter.type = new RegExp(`^${type}$`, "i");
+      filter.type = exactTextRegex(type);
     }
 
     if (size) filter.size = size;
-    if (brand) filter.brand = new RegExp(`^${brand}$`, "i");
+    if (brand) filter.brand = exactTextRegex(brand);
     if (condition) filter.condition = condition;
     if (status) filter.status = status;
 
@@ -98,6 +103,7 @@ const getProducts = async (req, res) => {
     if (sort === "price_desc") sortOption = { price: -1 };
     if (sort === "oldest") sortOption = { createdAt: 1 };
 
+    filter.moderationStatus = { $in: ["approved", null] };
     const products = await Product.find(filter)
       .sort(sortOption)
       .populate("seller", "name email");
@@ -115,10 +121,8 @@ const getProductById = async (req, res) => {
       "name email"
     );
 
-    if (!product) {
-      return res.status(404).json({
-        message: "Product not found",
-      });
+    if (!product || ![undefined, null, "approved"].includes(product.moderationStatus)) {
+      return res.status(404).json({ message: "Product not found" });
     }
 
     res.status(200).json(product);
@@ -136,6 +140,7 @@ const createProduct = async (req, res) => {
       group: req.body.group || req.body.category || "Women",
       category: req.body.category || req.body.group || "Women",
       seller: req.user?._id || req.body.seller,
+      moderationStatus: req.user?.role === "admin" ? "approved" : "pending",
     };
 
     const product = await Product.create(productData);
@@ -154,19 +159,14 @@ const updateProduct = async (req, res) => {
     }
 
     // Check ownership or admin
-    if (
-      product.seller &&
-      product.seller.toString() !== req.user._id.toString() &&
-      req.user.role !== "admin"
-    ) {
+    if (req.user.role !== "admin" && (!product.seller || product.seller.toString() !== req.user._id.toString())) {
       return res.status(403).json({ message: "Not authorized to update this listing" });
     }
 
-    const updatedProduct = await Product.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
+    const editableFields = ['name', 'description', 'price', 'discount', 'group', 'category', 'style', 'type', 'size', 'brand', 'material', 'usedFor', 'condition', 'image', 'imageUrl', 'imageFit'];
+    const updates = Object.fromEntries(editableFields.filter((field) => Object.prototype.hasOwnProperty.call(req.body, field)).map((field) => [field, req.body[field]]));
+    if (req.user.role !== 'admin') updates.moderationStatus = 'pending';
+    const updatedProduct = await Product.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true, runValidators: true });
 
     res.status(200).json(updatedProduct);
   } catch (error) {
@@ -183,11 +183,7 @@ const deleteProduct = async (req, res) => {
     }
 
     // Check ownership or admin
-    if (
-      product.seller &&
-      product.seller.toString() !== req.user._id.toString() &&
-      req.user.role !== "admin"
-    ) {
+    if (req.user.role !== "admin" && (!product.seller || product.seller.toString() !== req.user._id.toString())) {
       return res.status(403).json({ message: "Not authorized to delete this listing" });
     }
 

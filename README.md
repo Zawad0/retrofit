@@ -149,7 +149,7 @@ npm install
 `server/.env`:
 
 ```env
-MONGO_URI=your_mongodb_connection_string
+MONGODB_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
@@ -162,6 +162,17 @@ PORT=5000
 ```env
 VITE_API_URL=http://localhost:5000
 ```
+
+### AI chat assistant
+
+The “Text with us” chat uses the OpenAI Responses API through the backend, so the API key is never sent to the browser. Add an OpenAI API key to `server/.env` (and to the backend host’s environment variables in production):
+
+```env
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=gpt-4.1-mini
+```
+
+The assistant can answer general questions and uses the current product catalog and verified RetroFit details for shop-related questions. AI usage is billed by the provider. If no key is configured, the widget can only give its built-in basic answers.
 
 ### 4. Run locally
 
@@ -236,3 +247,21 @@ This project is licensed under the **MIT License** — see the [LICENSE](LICENSE
 ## Why RetroFit Matters
 
 By encouraging the reuse of clothing, RetroFit helps reduce textile waste and extend the life cycle of garments — while helping sellers earn from clothes they no longer wear and helping buyers find quality fashion at affordable prices.
+
+
+## Seller dashboard and signed Cloudinary uploads
+
+Seller registration remains buyer-only until an admin approves the seller request. New signups can check the seller request box, or an existing buyer can choose **Become a seller**. Admins approve requests in **Admin → Users**. A seller then opens **Seller dashboard** to add listings, see moderation status, and view sales linked to orders.
+
+The seller API requires JWT auth and a `seller` or `admin` role. Product edits are limited to the owning seller; edits return the listing to pending review. Public catalog and product detail endpoints return only approved listings.
+
+For image uploads, copy `server/.env.example` to `server/.env` and set the Cloudinary cloud name, API key, API secret, and a signed upload preset. Create that preset in Cloudinary Console with image-only formats and a 5 MB upload limit. The API secret stays on the server; authenticated sellers request a timestamped signature and upload the file directly from the browser to Cloudinary. The resulting `secure_url` is stored on the product.
+# Stripe checkout and security setup
+
+1. Copy `server/.env.example` to `server/.env` and fill in MongoDB, JWT and Stripe test secrets. Copy `client/.env.example` to `client/.env` and add your Stripe publishable test key.
+2. Install dependencies from both `server` and `client` folders with `npm install`.
+3. Start the backend and frontend. Stripe checkout charges in BDT by default; change `STRIPE_CURRENCY` only to a currency supported by your Stripe account.
+4. For local webhook testing, install the Stripe CLI and run `stripe listen --forward-to localhost:5000/api/payment/webhook`; put its printed `whsec_...` secret in `server/.env`.
+5. See `server/SECURITY.md` for Atlas IP allowlisting and production CORS/webhook setup.
+
+The script `server/scripts/dedupe-report-text.js` checks or removes exact repeated paragraphs in a plain-text report export. Example: `node server/scripts/dedupe-report-text.js report.txt`, or add `--write` after reviewing the preview. Export a copy of a DOCX report to text first and review the results before replacing the original document.

@@ -1,10 +1,15 @@
 const mongoose = require("mongoose");
 const Order = require("../models/Order");
+const Product = require("../models/Product");
+const crypto = require("crypto");
+const { getCurrentPrice, getDiscountPercent } = require("../config/promotions");
 
 // Create new order
 const createOrder = async (req, res) => {
   try {
-    const { items, deliveryDetails, paymentMethod } = req.body;
+    const { items, deliveryDetails } = req.body;
+    const paymentMethod = req.body.paymentMethod || "cash";
+    const bkashInput = req.body.bkashDetails || {};
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "Order must contain at least one item" });
@@ -20,13 +25,29 @@ const createOrder = async (req, res) => {
         .status(400)
         .json({ message: "Please provide complete delivery details" });
     }
+    if (!['cash', 'bkash'].includes(paymentMethod)) return res.status(400).json({ message: "Choose Cash on delivery or bKash" });
+    const bkashMerchantNumber = process.env.BKASH_MERCHANT_NUMBER || '01700000000';
+    if (paymentMethod === 'bkash') {
+      if (!/^01[3-9]\d{8}$/.test(String(bkashInput.payerNumber || '').replace(/[\s-]/g, '')) || !/^[A-Za-z0-9-]{6,30}$/.test(String(bkashInput.transactionId || '').trim())) {
+        return res.status(400).json({ message: "Enter a valid bKash sender number and Transaction ID (TrxID)." });
+      }
+    }
 
-    // Calculate totals
-    const subtotal = items.reduce((sum, item) => {
-      const price = Number(String(item.price).replace(/,/g, "")) || 0;
-      const quantity = Number(item.quantity) || 1;
-      return sum + price * quantity;
-    }, 0);
+    if (items.length > 50) return res.status(400).json({ message: "An order can contain at most 50 items" });
+    const normalizedItems = [];
+    for (const item of items) {
+      const productId = item.product || item._id;
+      const quantity = Number(item.quantity);
+      if (!mongoose.Types.ObjectId.isValid(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+        return res.status(400).json({ message: "One or more cart items are invalid" });
+      }
+      const product = await Product.findOne({ _id: productId, status: "available", moderationStatus: "approved" }).lean();
+      if (!product) return res.status(409).json({ message: "A cart item is no longer available. Refresh your cart." });
+      const discountPercent = getDiscountPercent(product);
+      normalizedItems.push({ product: product._id, name: product.name, brand: product.brand || "", size: product.size || "", price: getCurrentPrice(product), originalPrice: product.price, discountPercent, quantity, image: product.image || product.imageUrl || "", group: product.group || "", type: product.type || product.style || "" });
+    }
+
+    const subtotal = normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
     const shipping = subtotal >= 1500 ? 0 : 100;
     const vat = Math.round(subtotal * 0.05);
@@ -35,44 +56,43 @@ const createOrder = async (req, res) => {
     // Generate unique order reference
     const timestampSuffix = String(Date.now()).slice(-6);
     const randomDigits = Math.floor(100 + Math.random() * 900);
-    const orderReference = req.body.orderReference || `RF-${timestampSuffix}${randomDigits}`;
-
-    const normalizedItems = items.map((item) => {
-      const candidateId = item.product || item._id;
-      const validProductId = candidateId && mongoose.Types.ObjectId.isValid(candidateId) ? candidateId : undefined;
-      return {
-        product: validProductId,
-        name: item.name || item.product?.name,
-        brand: item.brand || item.product?.brand || "",
-        size: item.size || item.product?.size || "",
-        price: Number(String(item.price || item.product?.price).replace(/,/g, "")) || 0,
-        quantity: Number(item.quantity) || 1,
-        image: item.image || item.product?.image || "",
-        group: item.group || item.product?.group || "",
-        type: item.type || item.product?.type || "",
-      };
-    });
+  const orderReference = String(req.body.orderReference || `RF-${timestampSuffix}${randomDigits}`).trim();
+const trackingReference = `RF-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    if (!/^RF-\d{9}$/.test(orderReference)) return res.status(400).json({ message: "Invalid order reference" });
 
     const order = await Order.create({
       user: req.user ? req.user._id : undefined,
-      orderReference,
-      items: normalizedItems,
+    orderReference,
+    trackingReference,
+    status: "Placed",
+    statusHistory: [{ status: "Placed", changedAt: new Date(), changedBy: req.user?._id }],
+    items: normalizedItems,
       deliveryDetails: {
         fullName: deliveryDetails.fullName,
         mobileNumber: deliveryDetails.mobileNumber,
         address: deliveryDetails.address,
         city: deliveryDetails.city || "Dhaka",
       },
-      paymentMethod: paymentMethod || "cash",
+      paymentMethod,
+      bkashDetails: paymentMethod === 'bkash' ? {
+        payerNumber: String(bkashInput.payerNumber).replace(/[\s-]/g, ''),
+        transactionId: String(bkashInput.transactionId).trim().toUpperCase(),
+        merchantNumber: bkashMerchantNumber,
+        paymentReference: orderReference,
+      } : undefined,
+      paymentStatus: "pending",
       subtotal,
       shipping,
       vat,
       total,
-      status: "Confirmed",
+      status: "Pending",
     });
 
     res.status(201).json(order);
   } catch (error) {
+    if (error.code === 11000 && error.keyPattern?.['bkashDetails.transactionId']) {
+      return res.status(409).json({ message: "This bKash Transaction ID has already been submitted." });
+    }
     res.status(500).json({ message: error.message });
   }
 };
@@ -103,7 +123,20 @@ const getOrderByReference = async (req, res) => {
       return res.status(404).json({ message: "Order not found" });
     }
 
-    res.status(200).json(order);
+    // A public reference lookup must not disclose buyer contact or delivery address.
+    res.status(200).json({
+      _id: order._id,
+      orderReference: order.orderReference,
+      items: order.items,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      subtotal: order.subtotal,
+      shipping: order.shipping,
+      vat: order.vat,
+      total: order.total,
+      status: order.status,
+      createdAt: order.createdAt,
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

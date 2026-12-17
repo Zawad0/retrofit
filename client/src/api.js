@@ -1,24 +1,30 @@
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const configuredApiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+export const API_BASE = configuredApiUrl.endsWith('/api') ? configuredApiUrl : `${configuredApiUrl}/api`;
 
 async function request(path, options = {}) {
   const { headers, ...restOptions } = options;
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...restOptions,
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-    },
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...restOptions,
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+      },
+    });
+  } catch {
+    throw new Error(`Can't connect to the RetroFit server at ${API_BASE}. Start the server or check VITE_API_URL.`);
+  }
   const data = await response.json();
   if (!response.ok) throw new Error(data.message || "Something went wrong");
   return data;
 }
 
 // Auth APIs
-export function signup({ name, email, password }) {
+export function signup({ name, email, password, sellerRequest = false }) {
   return request("/auth/signup", {
     method: "POST",
-    body: JSON.stringify({ name, email, password }),
+    body: JSON.stringify({ name, email, password, sellerRequest }),
   });
 }
 
@@ -31,6 +37,10 @@ export function login({ email, password }) {
 
 export function getMe(token) {
   return request("/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+}
+
+export function requestSellerRole(token) {
+  return request("/auth/seller-request", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
 }
 
 // Product APIs
@@ -63,6 +73,14 @@ export function createOrder(orderData, token) {
     method: "POST",
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: JSON.stringify(orderData),
+  });
+}
+
+export function createPaymentIntent(paymentData, token) {
+  return request('/payment/create-intent', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: JSON.stringify(paymentData),
   });
 }
 
