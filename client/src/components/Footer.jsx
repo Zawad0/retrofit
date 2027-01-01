@@ -1,4 +1,4 @@
-import retrofitLogo from '../assets/retrofit-logo.svg';
+import retrofitLogoLight from '../assets/retrofit-logo-light.svg';
 
 const footerPanels = [
   { key: 'about', label: 'Who we are', image: 'https://images.unsplash.com/photo-1604176354204-9268737828e4?auto=format&fit=crop&w=900&q=85' },
@@ -65,7 +65,7 @@ export default function Footer({ goToPage }) {
       <div className="footer-main">
         <div className="footer-brand">
           <button className="logo" onClick={() => goToPage('Home')}>
-            <img className="brand-logo-image" src={retrofitLogo} alt="RetroFit" />
+            <img className="brand-logo-image" src={retrofitLogoLight} alt="RetroFit" />
           </button>
           <p>Fashion with a future.</p>
         </div>

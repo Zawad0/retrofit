@@ -32,7 +32,7 @@ export default function ProductModal({
         <div className="product-modal-image">
           <img
             className={`${product.imageFit === 'contain' ? 'image-contain ' : ''}${imageZoomed ? 'zoomed' : ''}`}
-            src={product.image}
+            src={product.image || product.imageUrl}
             alt={product.name}
             onClick={() => setImageZoomed((zoomed) => !zoomed)}
           />

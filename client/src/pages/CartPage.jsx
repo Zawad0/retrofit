@@ -36,7 +36,7 @@ export default function CartPage({ items, onQuantityChange, onRemove, onContinue
           <div className="cart-items">
             {items.map(({ product, quantity }) => (
               <article className="cart-item" key={product.name}>
-                <img src={product.image} alt={product.name} />
+                <img src={product.image || product.imageUrl} alt={product.name} />
                 <div className="cart-item-info">
                   <p className="product-category">
                     {product.group} · {product.type || product.style}

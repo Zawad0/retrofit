@@ -2,7 +2,8 @@ import { WishlistButton } from '../MarketplaceFeatures.jsx';
 import { getCurrentPrice, getDiscountPercent } from '../promotions.js';
 import { formatPrice, numericPrice, openProductInNewTab } from '../utils/productHelpers.js';
 
-export default function ProductCard({ product, showPrice = true }) {
+export default function ProductCard({ product, showPrice = true, onViewProduct }) {
+  const handleView = () => (onViewProduct ? onViewProduct(product) : openProductInNewTab(product));
   const discount = getDiscountPercent(product);
   const imageClass =
     product.imageFit === 'contain'
@@ -17,10 +18,10 @@ export default function ProductCard({ product, showPrice = true }) {
         className="product-image"
         role="button"
         tabIndex="0"
-        onClick={() => openProductInNewTab(product)}
-        onKeyDown={(event) => event.key === 'Enter' && openProductInNewTab(product)}
+        onClick={handleView}
+        onKeyDown={(event) => event.key === 'Enter' && handleView()}
       >
-        <img className={imageClass} src={product.image} alt={product.name} />
+        <img className={imageClass} src={product.image || product.imageUrl} alt={product.name} />
         {discount > 0 && (
           <span className="product-sale-badge">
             <span>Special price</span>
@@ -42,7 +43,7 @@ export default function ProductCard({ product, showPrice = true }) {
           </div>
         )}
       </div>
-      <button className="view-product-button" onClick={() => openProductInNewTab(product)}>
+      <button className="view-product-button" onClick={handleView}>
         {discount > 0 ? 'Shop sale' : 'View product'} <span>→</span>
       </button>
     </article>

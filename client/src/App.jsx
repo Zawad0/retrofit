@@ -94,6 +94,20 @@ function App() {
     fetchApiProducts();
   }, []);
 
+  useEffect(() => {
+    if (selectedProduct || !window.location.pathname.startsWith('/product/')) return;
+    const found = productFromUrl(apiProducts);
+    if (!found) return;
+    const route = collectionRouteForProduct(found).state;
+    setPage(route.page);
+    setCollectionStyle(route.collectionStyle);
+    setTraditionalType(route.traditionalType);
+    setWomenCategoryPage(false);
+    setMenCategoryPage(false);
+    setKidsCategoryPage(false);
+    setSelectedProduct(found);
+  }, [apiProducts, selectedProduct]);
+
   const allProducts = [...apiProducts, ...products].filter((product, index, list) => {
     const key = (product.name || '').trim().toLowerCase();
     return key && list.findIndex((item) => (item.name || '').trim().toLowerCase() === key) === index;
@@ -487,7 +501,14 @@ function App() {
                 {searchResults.length > 0 ? (
                   <div className="product-grid">
                     {searchResults.map((product) => (
-                      <ProductCard key={product.name} product={product} />
+                      <ProductCard
+                        key={product.name}
+                        product={product}
+                        onViewProduct={(item) => {
+                          setSelectedProduct(item);
+                          setImageZoomed(false);
+                        }}
+                      />
                     ))}
                   </div>
                 ) : (
@@ -679,7 +700,15 @@ function App() {
                 </div>
                 <div className="product-grid">
                   {shownProducts.map((product) => (
-                    <ProductCard key={product.name} product={product} showPrice={page !== 'Home'} />
+                    <ProductCard
+                      key={product.name}
+                      product={product}
+                      showPrice={page !== 'Home'}
+                      onViewProduct={(item) => {
+                        setSelectedProduct(item);
+                        setImageZoomed(false);
+                      }}
+                    />
                   ))}
                 </div>
               </section>

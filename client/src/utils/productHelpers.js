@@ -9,9 +9,9 @@ export const numericPrice = (price) => Number(String(price).replaceAll(',', ''))
 
 export const formatPrice = (price) => new Intl.NumberFormat('en-BD').format(price);
 
-export const productFromUrl = () => {
+export const productFromUrl = (list = products) => {
   const match = decodeURIComponent(window.location.pathname).match(/^\/product\/(.+)$/);
-  return match ? products.find((product) => product.name === decodeURIComponent(match[1])) || null : null;
+  return match ? list.find((product) => product.name === match[1]) || null : null;
 };
 
 export const openProductInNewTab = (product) =>

@@ -92,7 +92,7 @@ export default function Navbar({
                             onClick={() => onSelectSearchProduct(product)}
                             role="option"
                           >
-                            <img src={product.image} alt="" />
+                            <img src={product.image || product.imageUrl} alt="" />
                             <span>
                               <strong>{product.name}</strong>
                               <small>
